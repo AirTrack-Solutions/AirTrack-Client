@@ -1,8 +1,9 @@
 # File History: app/requirements.txt
 Journal Revision: 1
-Last Updated: 2026-11-01
+Last Updated: 2026-11-22
 
 ## Current State
+FU2 .162 web image now includes Pillow13; pinned dependency also added to its live requirements for future rebuilds.
 Before repair: dependency manifest allows a Dependabot-reported vulnerable Werkzeug version; Logbook also excludes patched Pillow13.
 
 ## Known Issues
@@ -22,3 +23,7 @@ Validate minimal security dependency bumps in isolation; retain proof gaps rathe
 - 2026-10-30 active-workspace integration: Apply only the tested dependency constraints to this existing checkout, preserving its other branch-specific requirements and unrelated edits. Canonical default-branch security changes are already published; existing installed binaries/images have not been rebuilt. Patched package and full-manifest resolver checks are documented above.
 
 - 2026-11-01: Integrated the already-published dependency repair from the remote branch rather than making a duplicate source fix. Retained local validation/provenance notes; branch-specific client pins preserved. This is repository reconciliation only, not a package/image/installer rollout. Recovery uses backup/pre-reconcile-20261101 and saved source snapshot.
+
+- 2026-11-22 before dependency fix: Windows44983057392 passed14updater checks but new photo tests failed becausePILmissing. Declare pinnedPillow13.0.0, already qualified in isolated sharing runtime. Add equivalent futureDocker/source dependency so native metadata/photo processing never relies on undeclared packages. No runtime pip install or oldstable overwrite.
+
+- 2026-11-22 live repair:162 VH-EBE manual upload failed ModuleNotFoundError PIL. Source pin existed but runtime old image lackedPillow. Derived airtrack:client image from retained airtrack:client-before-pillow-20261122 with /venv Pillow13.0.0; recreated web only using existing compose/env/volumes, DB and scheduler unchanged. Added matching dependency to live requirements, saved prior at /home/airtrack/backups/community-pillow-20261122/requirements.before.txt alongside repairDockerfile. Actual runtime synthetic JPEG save_photo/read_metadata with MSN0842 passes, aircraft page200. User must retry failed upload; browser photo unavailable server-side. Recovery retag prior image/recreateweb and restore requirement backup, understanding this restores missing-dependency defect. Scheduler still older running image, next recreate inherits repaired tag.

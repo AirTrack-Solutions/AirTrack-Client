@@ -958,6 +958,8 @@ def upload_aircraft_image():
                     )
 
             flash(f"Image {next_number} uploaded successfully!", "success")
+            from routes.community_photos import maybe_share_upload
+            maybe_share_upload(aircraft_id, filename)
 
         except Exception:
             logger.exception("❌ Failed image upload")

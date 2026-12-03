@@ -1,3 +1,4 @@
+from utils.aircraft_scope import AIRCRAFT_FOR_STATS, AIRLINES_FOR_STATS
 # AirTrack 1.0.0
 # Copyright (c) 2025 Trevor (“Subhuti”). All rights reserved.
 # SPDX-License-Identifier: LicenseRef-AirTrack-Proprietary-NC
@@ -561,8 +562,8 @@ def index():
         selected_airline_id = request.form.get("airline_id") if request.method=="POST" else request.args.get("airline_id")
 
         with db.engine.connect() as conn:
-            total_airlines = conn.execute(text("SELECT COUNT(*) FROM airlines")).scalar()
-            total_aircraft = conn.execute(text("SELECT COUNT(*) FROM aircraft")).scalar()
+            total_airlines = conn.execute(text(f"SELECT COUNT(*) FROM {AIRLINES_FOR_STATS} AS airlines")).scalar()
+            total_aircraft = conn.execute(text(f"SELECT COUNT(*) FROM {AIRCRAFT_FOR_STATS} AS aircraft")).scalar()
             airlines_list = get_all_airlines()
 
             settings = {row[0]: row[1] for row in conn.execute(text("SELECT SettingKey, SettingValue FROM app_settings")).fetchall()}
@@ -1309,6 +1310,8 @@ app.register_blueprint(airlines_bp)
 app.register_blueprint(reports_bp)
 app.register_blueprint(airports_bp)
 app.register_blueprint(aircraft_bp)
+from routes.community_photos import init_community_photos
+init_community_photos(app)
 app.register_blueprint(admin_util_bp)
 app.register_blueprint(add_aircraft_bp)
 app.register_blueprint(edit_aircraft_bp)

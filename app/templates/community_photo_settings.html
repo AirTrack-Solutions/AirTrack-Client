@@ -1,0 +1,30 @@
+{% extends 'community_photo_base.html' %}
+{% block title %}Community Photos — Settings{% endblock %}
+{% block community_content %}
+<h1>Community Photos</h1>
+{% for category,message in get_flashed_messages(with_categories=true) %}<p role="status" class="alert alert-{{ category }}">{{ message }}</p>{% endfor %}
+<p>Opt in to contribute your own aircraft photographs. Library access unlocks after your first photograph is approved. {% if preferences.enabled and download_allowed %}<a href="{{ library_url }}">Browse the contributor library</a>.{% endif %}</p>
+<section class="card p-4 mb-3"><h2>Contribution conditions</h2><ul>
+<li>Only share photographs you took yourself and have the right to license. Do not submit images downloaded from another website or supplied by someone else.</li>
+<li>For this first version, shared photographs must not contain identifiable people. Check backgrounds as well as the aircraft.</li>
+<li>You keep your copyright. Approved photographs are published under <a href="{{ license_url }}" target="_blank" rel="noopener">Creative Commons Attribution 4.0 International (CC BY 4.0)</a>.</li>
+<li>Anyone may copy, edit, redistribute and commercially reuse them, provided they give appropriate credit, link the licence and identify changes. No endorsement is implied.</li>
+<li>AirTrack may resize and re-encode a repository copy, remove metadata including GPS, and approve, reject or remove a listing. We do not put an AirTrack ownership watermark on other photographers’ submissions.</li>
+<li>Opting out stops future submissions. Removing a listing cannot recall downloaded copies or cancel licences already validly granted.</li>
+<li>Your photographer credit is public. Your contact email, contributor access token and local settings are private. New contributor access needs operator approval; unsuitable submissions may lead to uploads being paused.</li>
+</ul><p>Contribution terms version: {{ terms_version }}. This summary accompanies the linked CC licence; it does not replace it.</p></section>
+<form method="post" class="card p-4 mb-3"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<h2>Sharing my own photographs</h2>
+<label class="d-block"><input type="radio" name="enabled" value="no" {% if not preferences.enabled %}checked{% endif %}> Opt out — do not offer or send my photographs</label>
+<label class="d-block"><input type="radio" name="enabled" value="yes" {% if preferences.enabled %}checked{% endif %}> Opt in — offer sharing controls for my own photographs</label>
+<div class="my-3"><label class="d-block">Public photographer credit <input class="form-control" name="credit" maxlength="100" value="{{ preferences.credit }}" {% if preferences.token %}readonly{% endif %}></label><label class="d-block mt-2">Private contact email <input class="form-control" type="email" name="email" maxlength="200" value="{{ preferences.email }}" {% if preferences.token %}readonly{% endif %}></label><small>After requesting contributor access, contact AirTrack to change the account credit or email.</small></div>
+<label class="d-block mb-3"><input type="checkbox" name="license_ack" value="yes"> I have read these contribution conditions and the CC BY 4.0 licence, including commercial reuse and the limits on withdrawal. Required to enable sharing; never required to opt out.</label>
+{% if preferences.enabled %}<h3>Automatic submissions</h3><label class="d-block"><input type="checkbox" name="auto_upload" value="yes" {% if preferences.auto_upload %}checked{% endif %}> Automatically queue newly added photos that I explicitly mark as my own and suitable for public sharing.</label><p class="small">On manual uploads, the own-photo confirmation is still unchecked for each image. Ordinary imports and downloaded community photos are never auto-submitted. On this server, Photo Ferret’s <strong>AS_REGISTRATION.jpg</strong> marker identifies your own eligible photos; only new imports after enabling this option are considered. Every photo still needs ATC approval.</p>
+{% endif %}{% if preferences.enabled %}<hr><h2>Automatic downloads</h2><label class="d-block"><input type="checkbox" name="auto_download" value="yes" {% if preferences.auto_download %}checked{% endif %}> Fill missing Logbook photos from the approved community library.</label><p class="small">At least one of your own photographs must be approved before any library access or automatic download is allowed. While Logbook is being used, checks run at most every 15 minutes, with small batches. Existing images are never replaced. Registration and available MSN/type must match; photographer credit and the licence travel with each download.</p>
+{% if not download_allowed %}<p>Your first approved contribution is still required. Pending or rejected uploads do not unlock access.</p>{% endif %}{% endif %}
+<button class="btn btn-primary">Save photo settings</button><a class="btn btn-outline-secondary" href="{{ url_for('admin.admin_dashboard') }}">Back to Cockpit</a>
+</form>
+{% if preferences.enabled %}<section class="card p-4"><h2>Contributor access</h2><p>Status: <strong>{{ preferences.access_status|replace('_',' ') }}</strong>. New requests remain private until the operator confirms your identity/contact and enables uploads.</p><form method="post" action="{{ url_for('community_photos.check') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-primary">Request / check contributor access</button></form>
+<h3 class="mt-4">Recent submissions from this installation</h3><ul>{% for job in jobs %}<li>{{ job.registration }} — {{ job.status|replace('_',' ') }}{% if job.error %}: {{ job.error }}{% endif %}</li>{% else %}<li>No photos have been queued.</li>{% endfor %}</ul></section>{% endif %}
+
+{% endblock %}

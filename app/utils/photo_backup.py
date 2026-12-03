@@ -3,6 +3,12 @@
 Unchanged files reuse verified blobs without rereading image contents. Blobs are
 never deleted here, so retained SQL manifests cannot lose their photo recovery.
 """
+from contextlib import contextmanager,ExitStack
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+import time
 import hashlib
 import json
 import os
@@ -16,19 +22,53 @@ PHOTO_ROOTS = {
 }
 
 
-def write_json(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
-        temp = Path(output.name)
-        try:
-            output.write(json.dumps(data, sort_keys=True).encode())
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, 'wb') as output:
+            output.write(json.dumps(value, sort_keys=True).encode())
             output.flush()
             os.fsync(output.fileno())
-            os.replace(temp, path)
-        finally:
-            temp.unlink(missing_ok=True)
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+
+@contextmanager
+def community_snapshot_guard(root):
+    with ExitStack()as guards:
+        if root is not None and Path(root).exists():
+            for name in ('automation.lock','preferences.lock'):
+                path=Path(root)/name
+                if not path.exists():
+                    continue
+                handle=guards.enter_context(path.open('rb'))
+                deadline=time.monotonic()+30
+                while True:
+                    try:
+                        if fcntl is not None:
+                            fcntl.flock(handle,fcntl.LOCK_SH|fcntl.LOCK_NB)
+                        else:
+                            import msvcrt
+                            handle.seek(0);msvcrt.locking(handle.fileno(),msvcrt.LK_NBRLCK,1)
+                        break
+                    except (BlockingIOError, OSError):
+                        if time.monotonic()>deadline:
+                            raise RuntimeError('Community settings busy; complete backup deferred')
+                        time.sleep(.05)
+        yield
 
 
 def backup_photos(target, roots=None):
+    roots=PHOTO_ROOTS if roots is None else roots
+    with community_snapshot_guard(roots.get('community')):
+        return _backup_photos(target,roots)
+
+
+def _backup_photos(target, roots=None):
     roots = PHOTO_ROOTS if roots is None else roots
     if not roots['published'].is_dir():
         raise RuntimeError('Published photo folder missing; backup is incomplete')
@@ -49,6 +89,8 @@ def backup_photos(target, roots=None):
         for folder, directories, filenames in os.walk(root, onerror=fail):
             paths.extend(Path(folder) / name for name in directories + filenames)
         for path in sorted(paths):
+            if label == 'community' and path.parent == root and path.name in ('automation.lock','preferences.lock'):
+                continue  # Ephemeral synchronization bytes, not recoverable user data; Windows locks deny other-handle reads.
             if path.is_symlink():
                 raise RuntimeError('Symlink in photo backup source')
             if not path.is_file():
@@ -72,6 +114,7 @@ def backup_photos(target, roots=None):
                             output.write(chunk)
                     output.flush()
                     os.fsync(output.fileno())
+                    output.close()  # Windows must release the temporary handle before publication/cleanup.
                     now = path.stat()
                     if fingerprint != [now.st_size, now.st_mtime_ns, now.st_ctime_ns]:
                         raise RuntimeError('Photo changed during backup; completed backups retained')
@@ -88,6 +131,7 @@ def backup_photos(target, roots=None):
                     records[name] = dict(sha256=sha.hexdigest(), fingerprint=fingerprint)
                     copied += 1
                 finally:
+                    output.close()
                     temp.unlink(missing_ok=True)
     manifest = target.with_suffix('.photos.json')
     write_json(manifest, dict(store='photo_store', files=records,
@@ -109,6 +153,7 @@ def backup_for_app(sql_path, static_folder):
             'published': Path(static_folder) / 'uploads/aircraft',
             'originals': Path('/app/data/photo_originals'),
             'incoming': incoming,
+            'community': (Path(os.environ['AIRTRACK_HOME'])/'community_photos' if os.environ.get('AIRTRACK_HOME') else Path(static_folder).parent/'data/community_photos'),
         })
     except Exception:
         # Incomplete pairs must not appear as ready-to-restore SQL backups.

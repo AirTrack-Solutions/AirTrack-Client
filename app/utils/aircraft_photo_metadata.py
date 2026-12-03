@@ -53,10 +53,10 @@ def packet(fields, previous=None):
     # Clear our old fields across all descriptions, including attribute-style XMP.
     for node in root.iter():
         for attr in list(node.attrib):
-            if attr.startswith('{'+NS+'}'):
+            if attr in {'{'+NS+'}'+key for key in ('Registration','MSN','ICAOHex')}:
                 del node.attrib[attr]
         for child in list(node):
-            if child.tag.startswith('{'+NS+'}'):
+            if child.tag in {'{'+NS+'}'+key for key in ('Registration','MSN','ICAOHex')}:
                 node.remove(child)
     for node in list(rdf):
         if node.tag == '{'+RDF+'}Description' and len(node) == 0 and not (set(node.attrib)-{'{'+RDF+'}about'}):
@@ -198,3 +198,29 @@ def refresh_linked_photos(session, aircraft_id, static_folder, subfolder='upload
             stamp_jpeg(path, fields)
             changed += 1
     return changed
+
+
+def community_packet(fields, photographer, license_url, photo_id):
+    root = ET.fromstring(packet(fields))
+    description = root.find('.//{'+RDF+'}Description')
+    creator = ET.SubElement(description, '{http://purl.org/dc/elements/1.1/}creator')
+    ET.SubElement(ET.SubElement(creator, '{'+RDF+'}Seq'), '{'+RDF+'}li').text = photographer
+    ET.SubElement(description, '{http://purl.org/dc/elements/1.1/}rights').text = 'Photo by '+photographer+' — CC BY 4.0'
+    ET.SubElement(description, '{http://ns.adobe.com/xap/1.0/rights/}WebStatement').text = license_url
+    ET.SubElement(description, '{'+NS+'}PhotoID').text = photo_id
+    return ET.tostring(root, encoding='utf-8')
+
+
+def read_credit(path):
+    from PIL import Image
+    with Image.open(path) as image:
+        raw = jpeg_xmp(Path(path).read_bytes()) if image.format == 'JPEG' else image.info.get('xmp', image.info.get('XML:com.adobe.xmp'))
+    root = parse_xmp(raw)
+    if root is None:
+        return None
+    photographer = root.findtext('.//{http://purl.org/dc/elements/1.1/}creator/{'+RDF+'}Seq/{'+RDF+'}li') or root.findtext('.//{http://purl.org/dc/elements/1.1/}creator')
+    license_url = root.findtext('.//{http://ns.adobe.com/xap/1.0/rights/}WebStatement')
+    identifier = root.findtext('.//{'+NS+'}PhotoID')
+    if photographer and license_url == 'https://creativecommons.org/licenses/by/4.0/' and identifier and re.fullmatch(r'[0-9a-f]{32}',identifier):
+        return dict(id=identifier, photographer=photographer, license='CC BY 4.0', license_url=license_url)
+    return None

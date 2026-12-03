@@ -428,8 +428,8 @@
       text-align: center;
     }
   </style>
-</head>
-<body>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/themes.css') }}?v={{ cache_bust }}"><script defer src="{{ url_for('static', filename='js/theme_loader.js') }}"></script></head>
+<body class="theme-{{ selected_theme or 'default' }} hud-utility">
 
   <div class="page-header">
     <h1>✈ Registries</h1>

@@ -1,0 +1,10 @@
+{% extends 'community_photo_base.html' %}
+{% block title %}Share my aircraft photo{% endblock %}
+{% block community_content %}
+<h1>Share my photo of {{ aircraft.Registration }}</h1>
+{% for category,message in get_flashed_messages(with_categories=true) %}<p role="status" class="alert alert-{{ category }}">{{ message }}</p>{% endfor %}
+<p>Send one of your own photos to the private review inbox. It will only become public after approval, under <a href="{{ license_url }}">CC BY 4.0</a>, credited to {{ preferences.credit }}.</p>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="share-filename">Photo</label><select class="form-select mb-3" id="share-filename" name="filename" required>{% for filename in filenames %}<option>{{ filename }}</option>{% endfor %}</select>
+<label class="d-block mb-3"><input type="checkbox" name="own_photo" value="yes" required> I took this photograph myself, control the rights to share it under CC BY 4.0, and confirm there are no identifiable people in it.</label><p>Anyone may reuse an approved copy, including commercially, with credit. Existing valid licences cannot be recalled.</p><button class="btn btn-primary" {% if not filenames %}disabled{% endif %}>Queue for community review</button></form>
+<p class="mt-3"><a href="{{ url_for('community_photos.settings') }}">Sharing settings and licence</a> · <a href="{{ url_for('aircraft.aircraft_info',aircraft_id=aircraft.AircraftID) }}">Back to aircraft</a></p>
+{% endblock %}
