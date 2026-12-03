@@ -685,7 +685,11 @@ def process_sql_file(sql_file: Path) -> None:
         rejected_path = REJECTED_DIR / sql_file.name
         shutil.move(str(sql_file), str(rejected_path))
         logging.warning("Moved rejected file to: %s", rejected_path)
-        return
+        # Raise so main() counts this as a failure, not an import -- returning
+        # normally made the daily briefing report a rejected file as "imported".
+        raise SanityCheckFailed(
+            "rejected by bless_file screen (banana/DROP DATABASE); moved to registries/rejected/"
+        )
 
     archive_existing_file(destination_file, holding_dir)
 
