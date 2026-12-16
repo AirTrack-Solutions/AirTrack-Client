@@ -1327,6 +1327,8 @@ csrf.exempt(admin_tools_routes.admin_tools_bp)
 csrf.exempt(admin_bp)
 csrf.exempt(aircraft_bp)
 app.register_blueprint(airports_api_bp)
+from routes.fu_aircraft_lookup import bp as fu_aircraft_lookup_bp
+app.register_blueprint(fu_aircraft_lookup_bp)
 if billing_bp:
     app.register_blueprint(billing_bp)
 
