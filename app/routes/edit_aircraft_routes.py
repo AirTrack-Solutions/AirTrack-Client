@@ -22,6 +22,7 @@ from flask import (
 from sqlalchemy import text
 
 from extensions import db
+from utils.airline_succession import apply_operator_succession, resolve_airline_id
 
 edit_aircraft_bp = Blueprint('edit_aircraft', __name__, url_prefix='/edit_aircraft')
 
@@ -186,6 +187,15 @@ def edit_aircraft(aircraft_id):
             # ✅ NEW FLIGHT
             # =========================================================
             elif save_mode == "new":
+                # Airline succession (7838): a new sighting is recorded under the successor when a locally matched
+                # rule is in effect. If the form kept the aircraft's current operator, the aircraft transitions too
+                # (one ownership change, same transaction); an operator explicitly changed in the form is respected.
+                _current_airline = db.session.execute(text("SELECT AirlineID FROM aircraft WHERE AircraftID = :id"),
+                                                      {"id": aircraft_id}).scalar()
+                if airline_id is not None and airline_id == _current_airline:
+                    airline_id = apply_operator_succession(db.session, aircraft_id, _current_airline, now)
+                else:
+                    airline_id = resolve_airline_id(airline_id, now)
 
                 db.session.execute(
                     text("""

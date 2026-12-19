@@ -15,6 +15,7 @@ from math import ceil
 from typing import Any
 
 from extensions import db
+from utils.airline_succession import apply_operator_succession, resolve_airline_id
 
 from flask import (
     Blueprint,
@@ -755,6 +756,13 @@ def edit_aircraft(aircraft_id: int):
         now_utc      = datetime.utcnow()
 
         try:
+            if save_mode == "new":
+                # Airline succession (7838): see edit_aircraft_routes.py; same behaviour for this new-flight path.
+                if airline_id is not None and airline_id == aircraft.get("AirlineID"):
+                    airline_id = apply_operator_succession(db.session, aircraft_id, airline_id, now_utc)
+                else:
+                    airline_id = resolve_airline_id(airline_id, now_utc)
+
             db.session.execute(
                 text(
                     """
