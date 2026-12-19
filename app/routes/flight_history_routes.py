@@ -11,6 +11,7 @@ from flask import Blueprint, flash, redirect, render_template, url_for
 from sqlalchemy import text
 
 from extensions import db
+from utils.airline_succession import apply_operator_succession
 
 from utils.settings_utils import format_display_dt
 
@@ -87,6 +88,9 @@ def record_flight_history(aircraft_id):
 
         aircraft = dict(result._mapping)
         timestamp = datetime.utcnow()
+        # Airline succession (7838): an aircraft still on a merged-away airline (rule matched locally) moves to the
+        # successor (one ownership transition, same transaction) and this sighting is recorded under it.
+        aircraft["AirlineID"] = apply_operator_succession(db.session, aircraft_id, aircraft.get("AirlineID"), timestamp)
 
         db.session.execute(
             text(

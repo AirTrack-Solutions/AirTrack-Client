@@ -20,6 +20,7 @@ from flask import (
 )
 
 from extensions import db, csrf
+from utils.airline_succession import resolve_airline_id
 
 load_dotenv()
 
@@ -222,6 +223,10 @@ def add_aircraft():
                     first_sighted = now_utc
             else:
                 first_sighted = now_utc
+
+            # Airline succession (7838): a sighting dated on/after a merger is recorded under the successor when the
+            # rule matches this database's airlines (name guard); otherwise unchanged.
+            airline_id = resolve_airline_id(airline_id, first_sighted)
 
             # Insert aircraft
             db.session.execute(
