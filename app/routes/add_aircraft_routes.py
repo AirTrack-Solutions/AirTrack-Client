@@ -225,8 +225,15 @@ def add_aircraft():
                 first_sighted = now_utc
 
             # Airline succession (7838): a sighting dated on/after a merger is recorded under the successor when the
-            # rule matches this database's airlines (name guard); otherwise unchanged.
-            airline_id = resolve_airline_id(airline_id, first_sighted)
+            # rule matches this database's airlines (exact-name guard); otherwise unchanged. The entered Sighting_Date/
+            # Time is local to the app's configured timezone, so compare it in UTC (First_Sighted is stored as entered).
+            event_utc = first_sighted
+            if sighting_date and first_sighted is not now_utc:
+                from datetime import timezone as _utc_tz
+                from utils.settings_utils import get_current_timezone
+                event_utc = (get_current_timezone().localize(first_sighted)
+                             .astimezone(_utc_tz.utc).replace(tzinfo=None))
+            airline_id = resolve_airline_id(airline_id, event_utc)
 
             # Insert aircraft
             db.session.execute(
