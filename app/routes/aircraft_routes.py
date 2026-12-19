@@ -716,7 +716,7 @@ def edit_aircraft(aircraft_id: int):
         flash("Aircraft not found.", "danger")
         return redirect(url_for("aircraft.aircraft_table"))
 
-    aircraft = dict(row._mapping)
+    aircraft = dict(row)  # row is already a RowMapping (.mappings()); it has no ._mapping
 
     airline_rows = db.session.execute(
         text("SELECT AirlineID, AirlineName FROM airlines ORDER BY AirlineName")
