@@ -1,14 +1,19 @@
 {
-  "_doc": "Airline successions applied to NEW sightings by event date (utils/airline_succession.py). Existing flights and ownership history are never rewritten. Effective from 00:00 local time in `timezone` on `effective_local_date`. Guard: a rule is active only where the local airlines rows match the names (predecessor name starts with predecessor_name_prefix; successor name equals successor_name, case-insensitive); ids may be omitted to match by name alone (exactly one row each).",
+  "_doc": "Airline successions applied to NEW sightings by event date (utils/airline_succession.py). Existing flights and ownership history are never rewritten. Effective from 00:00 local time in `timezone` on `effective_local_date`. Identity guard: a rule is active only where the local airlines rows match one of the EXACT names listed for each side (case-insensitive, trimmed, inner whitespace collapsed; no prefix/fuzzy matching). If an id is omitted, that side is found by exact name and must match exactly one row.",
   "successions": [
     {
       "predecessor_id": null,
-      "predecessor_name_prefix": "Asiana Airlines",
+      "predecessor_names": [
+        "Asiana Airlines",
+        "Asiana Airlines (merged into Korean Air)"
+      ],
       "successor_id": null,
-      "successor_name": "Korean Air",
+      "successor_names": [
+        "Korean Air"
+      ],
       "effective_local_date": "2026-12-17",
       "timezone": "Australia/Sydney",
-      "note": "Asiana Airlines merged into Korean Air (Trevor via AirChat 7838, 2026-12-19). Matched by name in each local database; inactive unless exactly one airline name starts with 'Asiana Airlines' and exactly one is 'Korean Air'."
+      "note": "Asiana Airlines merged into Korean Air (Trevor via AirChat 7838, 2026-12-19). Matched by exact name in each local database; inactive unless exactly one row has an Asiana name listed here and exactly one is 'Korean Air'."
     }
   ]
 }

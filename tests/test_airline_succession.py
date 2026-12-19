@@ -19,6 +19,9 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 RULES_FILE = APP / "utils" / "airline_successions.json"
 assert S.DATA_FILE == RULES_FILE.resolve(), S.DATA_FILE
+RULE_IDS = json.loads(RULES_FILE.read_text())["successions"][0]["predecessor_id"] is not None
+NAMES_A = frozenset({"asiana airlines", "asiana airlines (merged into korean air)"})
+NAMES_K = frozenset({"korean air"})
 CUT = datetime(2026, 12, 16, 13, 0, 0)          # 2026-12-17 00:00 AEDT (UTC+11) == 2026-12-16 13:00 UTC
 
 
@@ -48,7 +51,8 @@ def owners(s, ac):
 class TestRules(unittest.TestCase):
     def test_r1_production_rule_file(self):
         rules = S.load_rules(RULES_FILE)
-        self.assertEqual(rules, ((None, None, CUT, date(2026, 12, 17), "Asiana Airlines", "Korean Air"),), "name-only: matched locally")
+        ids = (293, 301) if RULE_IDS else (None, None)
+        self.assertEqual(rules, (ids + (CUT, date(2026, 12, 17), NAMES_A, NAMES_K),))
 
     def setUp(self):
         self.s = Session(db())
@@ -68,7 +72,7 @@ class TestRules(unittest.TestCase):
         for aid in (301, 7, None):
             self.assertEqual(S.resolve_airline_id(aid, datetime(2027, 1, 1), r, self.s), aid)
         self.assertIsNone(S.resolve_airline_id(None, None, r, self.s))
-        chain = ((1, 2, CUT, None, None, None), (2, 3, CUT, None, None, None), (3, 1, CUT, None, None, None))
+        chain = ((1, 2, CUT, None, frozenset(), frozenset()), (2, 3, CUT, None, frozenset(), frozenset()), (3, 1, CUT, None, frozenset(), frozenset()))
         self.assertEqual(S.resolve_airline_id(1, datetime(2027, 1, 1), chain), 3)
 
     def test_r4_missing_or_bad_file_means_no_rules(self):
@@ -104,7 +108,7 @@ class TestNameGuard(unittest.TestCase):
             self.assertEqual(S.resolve_airline_id(293, self.after, self.rules, s), 293)
 
     def test_g3_name_only_rule_resolves_locally(self):
-        rule = ((None, None, CUT, None, "Asiana Airlines", "Korean Air"),)
+        rule = ((None, None, CUT, None, NAMES_A, NAMES_K),)
         with Session(self.eng) as s:
             s.execute(text("INSERT INTO airlines VALUES (55,'ASIANA AIRLINES'),(56,' korean air ')"))
             s.execute(text("DELETE FROM airlines WHERE AirlineID IN (293,301)"))
@@ -112,13 +116,36 @@ class TestNameGuard(unittest.TestCase):
             self.assertEqual(S.resolve_airline_id(55, self.after, rule, s), 56)
 
     def test_g4_ambiguous_or_missing_inactive(self):
-        rule = ((None, None, CUT, None, "Asiana Airlines", "Korean Air"),)
+        rule = ((None, None, CUT, None, NAMES_A, NAMES_K),)
         with Session(self.eng) as s:
             s.execute(text("INSERT INTO airlines VALUES (56,'Korean Air')"))      # two Korean Air rows
             self.assertEqual(S.local_rules(rule, s), ())
             s.execute(text("DELETE FROM airlines WHERE AirlineID IN (56,301)"))   # none
             self.assertEqual(S.local_rules(rule, s), ())
         self.assertEqual(S.local_rules(rule, None), (), "no database -> inactive")
+
+    def test_g5_near_match_names_inactive(self):
+        with Session(self.eng) as s:
+            for pred_name, succ_name in (("Asiana Airlines Cargo", "Korean Air"), ("Asiana", "Korean Air"),
+                                         ("Asiana Airlines", "Korean Air Cargo"), ("Asiana Airlines", "Korean Airlines")):
+                s.execute(text("UPDATE airlines SET AirlineName=:a WHERE AirlineID=293"), {"a": pred_name})
+                s.execute(text("UPDATE airlines SET AirlineName=:k WHERE AirlineID=301"), {"k": succ_name})
+                self.assertEqual(S.local_rules(self.rules, s), (), (pred_name, succ_name))
+            s.execute(text("UPDATE airlines SET AirlineName='  asiana   AIRLINES ' WHERE AirlineID=293"))
+            s.execute(text("UPDATE airlines SET AirlineName='KOREAN AIR' WHERE AirlineID=301"))
+            self.assertEqual(S.local_rules(self.rules, s), ((293, 301, CUT),), "normalized exact match")
+
+    def test_g6_mismatched_ids_inactive(self):
+        rule = ((293, 301, CUT, None, NAMES_A, NAMES_K),)
+        with Session(self.eng) as s:
+            s.execute(text("UPDATE airlines SET AirlineName='Korean Air' WHERE AirlineID=293"))
+            s.execute(text("UPDATE airlines SET AirlineName='Asiana Airlines' WHERE AirlineID=301"))
+            self.assertEqual(S.local_rules(rule, s), (), "swapped ids")
+            s.execute(text("UPDATE airlines SET AirlineName='Asiana Airlines' WHERE AirlineID=293"))
+            s.execute(text("DELETE FROM airlines WHERE AirlineID=301"))
+            s.execute(text("INSERT INTO airlines VALUES (999,'Korean Air')"))
+            self.assertEqual(S.local_rules(rule, s), (), "successor id absent locally")
+            self.assertEqual(S.apply_operator_succession(s, 1, 293, self.after, rule), 293)
 
 
 class TestAircraftRoutesHook(unittest.TestCase):

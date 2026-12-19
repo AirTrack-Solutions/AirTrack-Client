@@ -5,7 +5,9 @@
 # Late-arriving sightings dated before the cutoff keep the predecessor. Existing flights, ownership periods/snapshots
 # and aircraft identity are never rewritten here; the only write is one ownership transition for an aircraft that is
 # observed after the cutoff while still on the predecessor (same shape as the edit form's operator change).
-# Metadata: app/utils/airline_successions.json (versioned with this module); each rule is guarded by local airline names (explicit and durable; no name/suffix matching, no network, no models).
+# Metadata: app/utils/airline_successions.json (versioned with this module). Identity guard: each rule lists the EXACT
+# airline names allowed on each side (normalized: case-insensitive, trimmed, inner whitespace collapsed); no prefix or
+# fuzzy matching, no network, no models.
 from __future__ import annotations
 
 import json
@@ -22,10 +24,14 @@ SUCCESSION_NOTE = "Operator updated: airline succession ({pred} -> {succ}, effec
 _cache = {"key": None, "rules": ()}
 
 
+def _norm(name):
+    return " ".join(str(name or "").split()).casefold()
+
+
 def load_rules(path=DATA_FILE):
-    """-> tuple of (predecessor_id, successor_id, cutoff_utc_naive, effective_date, predecessor_name_prefix,
-    successor_name). IDs may be None (then resolved by name in the local database). Cached by path + mtime. A missing
-    or invalid file yields no rules (ingestion continues exactly as before) and is logged."""
+    """-> tuple of (predecessor_id, successor_id, cutoff_utc_naive, effective_date, predecessor_names, successor_names).
+    Names are frozensets of normalized exact names; IDs may be None (then found by exact name in the local database).
+    Cached by path + mtime. A missing or invalid file yields no rules (ingestion continues as before) and is logged."""
     try:
         key = (str(path), path.stat().st_mtime_ns)
     except OSError:
@@ -37,16 +43,16 @@ def load_rules(path=DATA_FILE):
         for r in json.loads(path.read_text(encoding="utf-8")).get("successions", []):
             pred = int(r["predecessor_id"]) if r.get("predecessor_id") is not None else None
             succ = int(r["successor_id"]) if r.get("successor_id") is not None else None
-            pname = (r.get("predecessor_name_prefix") or "").strip() or None
-            sname = (r.get("successor_name") or "").strip() or None
+            pnames = frozenset(_norm(n) for n in r.get("predecessor_names", []) if _norm(n))
+            snames = frozenset(_norm(n) for n in r.get("successor_names", []) if _norm(n))
             eff = date.fromisoformat(r["effective_local_date"])
             tz = ZoneInfo(r["timezone"])
             cutoff = datetime.combine(eff, time(0, 0), tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None)
-            if (pred is None and not pname) or (succ is None and not sname):
-                raise ValueError("each side needs an id or a name")
+            if (pred is None and not pnames) or (succ is None and not snames):
+                raise ValueError("each side needs an id or names")
             if pred is not None and pred == succ:
                 continue
-            rules.append((pred, succ, cutoff, eff, pname, sname))
+            rules.append((pred, succ, cutoff, eff, pnames, snames))
     except Exception:  # noqa: BLE001
         log.exception("airline_successions.json invalid: no successions applied")
         rules = []
@@ -63,20 +69,19 @@ def _default_session():
 
 
 def local_rules(rules=None, session=None):
-    """Rules that are ACTIVE in this database: (pred_id, succ_id, cutoff). Local name guard: a side with a name must
-    match the local airlines row (predecessor: AirlineName starts with the prefix; successor: AirlineName equals the
-    name, case-insensitive). A side without an id is looked up by that name and must match exactly one row.
-    Anything unmatched -> the rule is inactive here (independent databases never apply foreign IDs)."""
+    """Rules ACTIVE in this database: (pred_id, succ_id, cutoff). A side with names must match the local airlines row
+    EXACTLY (normalized); a side without an id is looked up by those names and must match exactly one row. Anything
+    unmatched -> the rule is inactive here (independent databases never apply foreign IDs or similar names)."""
     rules = load_rules() if rules is None else rules
     if not rules:
         return ()
     if any(r[4] or r[5] for r in rules):
         session = session if session is not None else _default_session()
     out = []
-    for pred, succ, cutoff, _eff, pname, sname in rules:
+    for pred, succ, cutoff, _eff, pnames, snames in rules:
         try:
-            pred = _match(session, pred, pname, prefix=True)
-            succ = _match(session, succ, sname, prefix=False)
+            pred = _match(session, pred, pnames)
+            succ = _match(session, succ, snames)
         except Exception:  # noqa: BLE001
             log.exception("airline succession name check failed: rule inactive")
             continue
@@ -85,19 +90,21 @@ def local_rules(rules=None, session=None):
     return tuple(out)
 
 
-def _match(session, airline_id, name, prefix):
-    if not name:
+def _match(session, airline_id, names):
+    if not names:
         return airline_id
     if session is None:
         return None
-    op, val = ("LIKE", name.lower().replace("%", "").replace("_", "") + "%") if prefix else ("=", name.lower())
     if airline_id is not None:
-        got = session.execute(text(f"SELECT LOWER(TRIM(AirlineName)) {op} :v FROM airlines WHERE AirlineID = :id"),
-                              {"v": val, "id": airline_id}).scalar()
-        return airline_id if got else None
-    ids = [r[0] for r in session.execute(text(f"SELECT AirlineID FROM airlines WHERE LOWER(TRIM(AirlineName)) {op} :v"),
-                                         {"v": val}).fetchall()]
-    return ids[0] if len(ids) == 1 else None
+        got = session.execute(text("SELECT AirlineName FROM airlines WHERE AirlineID = :id"), {"id": airline_id}).scalar()
+        return airline_id if _norm(got) in names else None
+    words = {n.split(" ")[0] for n in names}
+    found = set()
+    for w in words:
+        rows = session.execute(text("SELECT AirlineID, AirlineName FROM airlines WHERE LOWER(AirlineName) LIKE :w"),
+                               {"w": "%" + w.replace("%", "").replace("_", "") + "%"}).fetchall()
+        found.update(r[0] for r in rows if _norm(r[1]) in names)
+    return next(iter(found)) if len(found) == 1 else None
 
 
 def resolve_airline_id(airline_id, event_utc, rules=None, session=None):
