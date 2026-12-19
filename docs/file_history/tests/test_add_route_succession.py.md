@@ -7,3 +7,4 @@ Drives the real /aircraft/add route with Flask's test client on a throwaway SQLi
 
 ## Entry Log
 - 2026-12-19: Created (AirChat 7853). 4 OK.
+- 2026-12-19 harness hardened: an app-dir argument counts only if it is an existing directory; asserts the imported /aircraft/add handler path and full SHA-256 (EXPECT_ADD_SHA). Added missing/invalid-timezone UTC fallback and no-date pinned-clock (now_utc, no second conversion) cases. 6 OK in node158 runtime, handler hash verified.

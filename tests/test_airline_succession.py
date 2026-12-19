@@ -9,7 +9,8 @@ import unittest
 from datetime import date, datetime
 from pathlib import Path
 
-APP = Path(sys.argv.pop(1) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "app").resolve()
+APP = (Path(sys.argv.pop(1)) if len(sys.argv) > 1 and Path(sys.argv[1]).is_dir()
+       else Path(__file__).resolve().parents[1] / "app").resolve()
 sys.path.insert(0, str(APP))
 spec = importlib.util.spec_from_file_location("airline_succession", APP / "utils" / "airline_succession.py")
 S = importlib.util.module_from_spec(spec)
