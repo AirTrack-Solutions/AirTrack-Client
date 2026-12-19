@@ -135,6 +135,14 @@ def apply_operator_succession(session, aircraft_id, current_airline_id, event_ut
     target = resolve_airline_id(current_airline_id, event_utc, rules, session)
     if target == current_airline_id or target is None:
         return current_airline_id
+    # Serialize concurrent sightings of the same aircraft: lock its row and re-read the operator in this write
+    # transaction (a locking read sees the latest committed value). If another request already moved it (or the caller's
+    # value is stale), record this sighting under the airline it has now and write nothing here.
+    lock = "" if session.get_bind().dialect.name == "sqlite" else " FOR UPDATE"
+    locked = session.execute(text("SELECT AirlineID FROM aircraft WHERE AircraftID = :ac" + lock),
+                             {"ac": aircraft_id}).scalar()
+    if locked != current_airline_id:
+        return resolve_airline_id(locked, event_utc, rules, session)
     day = event_local_date(event_utc)
     session.execute(text("UPDATE aircraft_owners SET To_Date = :d WHERE AircraftID = :ac AND AirlineID = :old "
                          "AND To_Date IS NULL"), {"d": day, "ac": aircraft_id, "old": current_airline_id})
